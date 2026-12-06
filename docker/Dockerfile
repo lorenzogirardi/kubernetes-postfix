@@ -23,7 +23,7 @@ RUN set -eu \
  # configuration shipped in the image; master.cf from the package with chroot = n for every service (5th column)
  && install -m 0644 /build/config/main.cf /etc/postfix/main.cf \
  && install -m 0644 /build/config/opendkim.conf /etc/opendkim.conf \
- && printf 'postmaster: root\n' > /etc/aliases \
+ && printf 'postmaster root\n' > /etc/aliases # texthash format: key value, no colon \
  && awk 'BEGIN{OFS="\t"} /^[a-z0-9_]+[ \t]/ && NF>=8 {$5="n"} {print}' /usr/share/postfix/master.cf.dist > /etc/postfix/master.cf \
  # Postfix creates and fixes its own queue tree with `postfix check`: done here, where there is a shell
  && postfix -c /etc/postfix check \
