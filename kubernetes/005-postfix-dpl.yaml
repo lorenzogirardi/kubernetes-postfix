@@ -19,7 +19,7 @@ spec:
       # Postfix `master` refuses to start unless uid 0 ("the master command is reserved for the superuser", hard-coded),
       # so the postfix container runs as root with every capability dropped but four. Where the node allows it, add
       # `hostUsers: false` below: uid 0 then maps to an unprivileged uid on the node. It needs a `kubelet` entry in
-      # /etc/subuid and /etc/subgid on the node, otherwise the Pod does not start (not set up on izanagi).
+      # /etc/subuid and /etc/subgid on the node, otherwise the Pod does not start.
       # hostUsers: false
       containers:
       # Postfix: `master` as PID 1. Root is required (binds port 25, runs each service as the postfix user), so the
