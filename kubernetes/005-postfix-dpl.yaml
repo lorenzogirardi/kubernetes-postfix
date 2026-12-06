@@ -16,10 +16,11 @@ spec:
       labels:
         app: postfix
     spec:
-      # Postfix `master` refuses to start unless uid 0 ("the master command is reserved for the superuser", hard-coded).
-      # User namespace: uid 0 in the container is an unprivileged uid on the node, capabilities apply inside the
-      # namespace only. Needs Kubernetes >= 1.30 with a runtime and kernel that support idmapped mounts.
-      hostUsers: false
+      # Postfix `master` refuses to start unless uid 0 ("the master command is reserved for the superuser", hard-coded),
+      # so the postfix container runs as root with every capability dropped but four. Where the node allows it, add
+      # `hostUsers: false` below: uid 0 then maps to an unprivileged uid on the node. It needs a `kubelet` entry in
+      # /etc/subuid and /etc/subgid on the node, otherwise the Pod does not start (not set up on izanagi).
+      # hostUsers: false
       containers:
       # Postfix: `master` as PID 1. Root is required (binds port 25, runs each service as the postfix user), so the
       # container drops every capability and keeps the four it was proven to need (tests/test-image.sh).
