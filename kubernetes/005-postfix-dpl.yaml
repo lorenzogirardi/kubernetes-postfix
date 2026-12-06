@@ -25,7 +25,7 @@ spec:
       # Postfix: `master` as PID 1. Root is required (binds port 25, runs each service as the postfix user), so the
       # container drops every capability and keeps the four it was proven to need (tests/test-image.sh).
       - name: postfix
-        image: lgirardi/kubernetes-postfix:v0.5
+        image: lgirardi/kubernetes-postfix:v0.6
         securityContext:
           runAsUser: 0
           allowPrivilegeEscalation: false
@@ -63,7 +63,7 @@ spec:
       # OpenDKIM: same image, its own container (no supervisor in a distroless image). Shares the Pod's loopback with
       # Postfix, which reaches it as a milter on 127.0.0.1:8891. Non-root, no capabilities, read-only filesystem.
       - name: opendkim
-        image: lgirardi/kubernetes-postfix:v0.5
+        image: lgirardi/kubernetes-postfix:v0.6
         command: ["/usr/sbin/opendkim", "-f", "-x", "/etc/opendkim.conf"]
         securityContext:
           runAsUser: 65532
@@ -77,6 +77,8 @@ spec:
           requests: {cpu: 5m, memory: 16Mi}
           limits: {cpu: 100m, memory: 64Mi}
         volumeMounts:
+        - name: tmp           # OpenDKIM needs a writable /tmp (read-only root filesystem): without it every message is 451
+          mountPath: /tmp
         - name: opendkim-key
           mountPath: /etc/mail/dkim-k8s/keys/YOUR_DOMAIN/YOUR_DOMAIN.private
           subPath: opendkim-key
@@ -93,6 +95,8 @@ spec:
           mountPath: /etc/opendkim/TrustedHosts
           subPath: TrustedHosts
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: postfix-transport
           configMap:
             name: postfix-conf
