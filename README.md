@@ -27,10 +27,14 @@ No shell means: no `postmap` (maps are `texthash:`), no `rsyslog` (`maillog_file
 (one process per container: Postfix `master` as PID 1, OpenDKIM as a second container of the Pod), no `postStart` hook,
 no `postfix reload` (it is a shell script: `kubectl rollout restart` or `kill -HUP 1` from an ephemeral container).
 
-**Exception to the non-root rule:** Postfix `master` must start as root to bind port 25 and to run each service as the
-`postfix` user. The container drops every capability and adds only `SETUID`, `SETGID`, `NET_BIND_SERVICE`,
-`DAC_OVERRIDE` (the minimum that `tests/test-image.sh` proves works). OpenDKIM runs as 65532 with no capabilities and a
-read-only filesystem.
+**Root inside a user namespace.** Postfix `master` is hard-coded to refuse to run unless uid 0 (`fatal: the master
+command is reserved for the superuser`; verified by running it as 65532, no setting avoids it). The Pod therefore sets
+`hostUsers: false`: uid 0 in the container is an unprivileged uid on the node. The container also drops every capability
+and adds only `SETUID`, `SETGID`, `NET_BIND_SERVICE`, `DAC_OVERRIDE` (the minimum `tests/test-image.sh` proves works).
+OpenDKIM runs as 65532 with no capabilities and a read-only filesystem.
+
+**Libraries only Postfix needs** (ICU, libdb, ...) are not in `lg-base`: a base rebuild does not fix them. Rebuild this
+image on a schedule (weekly, after the Sunday base build).
 
 ## Test
 
