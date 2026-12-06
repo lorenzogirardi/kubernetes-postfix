@@ -17,29 +17,32 @@ spec:
         app: postfix
     spec:
       containers:
+      # Postfix: `master` as PID 1. Root is required (binds port 25, runs each service as the postfix user), so the
+      # container drops every capability and keeps the four it was proven to need (tests/test-image.sh).
       - name: postfix
-        image: lgirardi/kubernetes-postfix:latest
-        lifecycle:
-          postStart:
-            exec:
-              command: [ "bin/bash", "-c", "postmap /etc/postfix/virtual && postmap /etc/postfix/transport && supervisorctl restart postfix" ]
+        image: lgirardi/kubernetes-postfix:v0.5
         securityContext:
+          runAsUser: 0
+          allowPrivilegeEscalation: false
           capabilities:
-            add:
-            - NET_ADMIN
+            drop: ["ALL"]
+            add: ["SETUID", "SETGID", "NET_BIND_SERVICE", "DAC_OVERRIDE"]
         ports:
         - name: smtp
           containerPort: 25
+        readinessProbe:
+          tcpSocket:
+            port: smtp
+          periodSeconds: 10
+        livenessProbe:
+          tcpSocket:
+            port: smtp
+          initialDelaySeconds: 15
+          periodSeconds: 30
+        resources:
+          requests: {cpu: 10m, memory: 48Mi}
+          limits: {cpu: 200m, memory: 128Mi}
         volumeMounts:
-        - name: opendkim-key
-          mountPath: /etc/mail/dkim-k8s/keys/YOUR_DOMAIN/YOUR_DOMAIN.private
-          subPath: opendkim-key
-        - name: ca-crt
-          mountPath: /etc/postfix/tls/ca.crt
-          subPath: ca-crt
-        - name: ca-key
-          mountPath: /etc/postfix/tls/ca.key
-          subPath: ca-key
         - name: postfix-transport
           mountPath: /etc/postfix/transport
           subPath: transport
@@ -52,6 +55,26 @@ spec:
         - name: postfix-maincf
           mountPath: /etc/postfix/main.cf
           subPath: main.cf
+      # OpenDKIM: same image, its own container (no supervisor in a distroless image). Shares the Pod's loopback with
+      # Postfix, which reaches it as a milter on 127.0.0.1:8891. Non-root, no capabilities, read-only filesystem.
+      - name: opendkim
+        image: lgirardi/kubernetes-postfix:v0.5
+        command: ["/usr/sbin/opendkim", "-f", "-x", "/etc/opendkim.conf"]
+        securityContext:
+          runAsUser: 65532
+          runAsGroup: 65532
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests: {cpu: 5m, memory: 16Mi}
+          limits: {cpu: 100m, memory: 64Mi}
+        volumeMounts:
+        - name: opendkim-key
+          mountPath: /etc/mail/dkim-k8s/keys/YOUR_DOMAIN/YOUR_DOMAIN.private
+          subPath: opendkim-key
         - name: postfix-opendkimconf
           mountPath: /etc/opendkim.conf
           subPath: opendkim.conf
@@ -68,57 +91,36 @@ spec:
         - name: postfix-transport
           configMap:
             name: postfix-conf
-            items:
-            - key: transport
-              path: transport
+            items: [{key: transport, path: transport}]
         - name: postfix-virtual
           configMap:
             name: postfix-conf
-            items:
-            - key: virtual
-              path: virtual
+            items: [{key: virtual, path: virtual}]
         - name: postfix-headerchecks
           configMap:
             name: postfix-conf
-            items:
-            - key: header_checks
-              path: header_checks
+            items: [{key: header_checks, path: header_checks}]
         - name: postfix-maincf
           configMap:
             name: postfix-conf
-            items:
-            - key: main.cf
-              path: main.cf
+            items: [{key: main.cf, path: main.cf}]
         - name: postfix-opendkimconf
           configMap:
             name: postfix-conf
-            items:
-            - key: opendkim.conf
-              path: opendkim.conf
+            items: [{key: opendkim.conf, path: opendkim.conf}]
         - name: postfix-keytable
           configMap:
             name: postfix-conf
-            items:
-            - key: KeyTable
-              path: KeyTable
+            items: [{key: KeyTable, path: KeyTable}]
         - name: postfix-signingtable
           configMap:
             name: postfix-conf
-            items:
-            - key: SigningTable
-              path: SigningTable
+            items: [{key: SigningTable, path: SigningTable}]
         - name: postfix-trustedhosts
           configMap:
             name: postfix-conf
-            items:
-            - key: TrustedHosts
-              path: TrustedHosts
+            items: [{key: TrustedHosts, path: TrustedHosts}]
         - name: opendkim-key
           secret:
             secretName: postfix-secret
-        - name: ca-crt
-          secret:
-            secretName: postfix-secret
-        - name: ca-key
-          secret:
-            secretName: postfix-secret
+            items: [{key: opendkim-key, path: opendkim-key}]

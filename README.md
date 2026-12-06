@@ -1,5 +1,52 @@
 # kubernetes-postfix
 
+Postfix + OpenDKIM mail relay for Kubernetes, on the `lg-*` distroless base image
+([ACT-lg-baseimg](https://github.com/lorenzogirardi/ACT-lg-baseimg)): no shell, no package manager in the image.
+Every security fix to glibc, OpenSSL, tzdata or the CA bundle comes from a new `lg-base`, not from this repository.
+
+## How the image is built
+
+`docker/Dockerfile`, build context `docker/`:
+
+```bash
+docker build -t lgirardi/kubernetes-postfix:<tag> docker/
+tests/test-image.sh lgirardi/kubernetes-postfix:<tag>      # end to end, see below
+```
+
+Same pattern as pytbak's `nettools` stage: Debian (same release as the base) installs `postfix` and `opendkim`; only
+their files and the shared libraries `ldd` lists are copied onto `lg-base`. Three rules the pattern needs for a daemon:
+
+1. **Libraries `lg-base` already carries (libc, libssl, libstdc++, zlib, libzstd, libgcc) are not copied.** The base is
+   rebuilt weekly and is newer than the build stage: copying them would downgrade it and would move their fixes out of the base.
+2. **`/etc/passwd` and `/etc/group` are the base's own files plus the `postfix`, `opendkim`, `nobody` entries.** A plain
+   `COPY` of `/etc` would replace them.
+3. **Every copied package leaves its record in `/var/lib/dpkg/status.d/`.** Without it Trivy sees only the base
+   (10 packages) and reports a clean image that is not clean; with it, 35.
+
+No shell means: no `postmap` (maps are `texthash:`), no `rsyslog` (`maillog_file = /dev/stdout`), no `supervisord`
+(one process per container: Postfix `master` as PID 1, OpenDKIM as a second container of the Pod), no `postStart` hook,
+no `postfix reload` (it is a shell script: `kubectl rollout restart` or `kill -HUP 1` from an ephemeral container).
+
+**Exception to the non-root rule:** Postfix `master` must start as root to bind port 25 and to run each service as the
+`postfix` user. The container drops every capability and adds only `SETUID`, `SETGID`, `NET_BIND_SERVICE`,
+`DAC_OVERRIDE` (the minimum that `tests/test-image.sh` proves works). OpenDKIM runs as 65532 with no capabilities and a
+read-only filesystem.
+
+## Test
+
+`tests/test-image.sh <image>` runs the image as it runs in the Pod (Postfix container + OpenDKIM container sharing one
+network namespace) against a sink SMTP server, and checks: no shell or apt in the image; both containers stay up;
+`example.org` mail is delivered, a virtual alias is expanded and delivered, everything else goes to `discard`; every
+delivered message carries a DKIM signature that verifies against the public key; `header_checks` removed `X-Mailer`.
+It needs Docker and internet (pip, `alpine/openssl`). Verified on linux/amd64 and linux/arm64.
+
+## Kubernetes
+
+`kubernetes/` has the manifests with placeholders (`YOUR_DOMAIN`...). Moving from the Debian image (v0.4 and older) to
+this one needs the ConfigMap changes too: `hash:` maps become `texthash:`, `maillog_file`, OpenDKIM without
+`UserID`/`PidFile`/syslog, and the Deployment with two containers instead of `postStart` + `supervisorctl`.
+
+---
 
 Long story short my vps provider changed the ammount for the small instance from 1$ to 3$,   
 so i took the advantage to switch my postfix service from cloud to onprem.  

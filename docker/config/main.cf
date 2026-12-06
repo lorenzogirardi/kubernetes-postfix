@@ -1,0 +1,19 @@
+# Default configuration shipped in the image so that it starts on its own. In Kubernetes the ConfigMap
+# `postfix-conf` is mounted over this file (see ../kubernetes/004-postfix-cfm.yaml).
+compatibility_level = 3.10
+myhostname = localhost
+mydomain = localdomain
+inet_interfaces = all
+inet_protocols = ipv4
+mydestination = $myhostname, localhost.$mydomain, localhost
+
+# No shell in the image: no `postmap`/`newaliases` step at start. texthash: reads the plain text file directly.
+alias_maps = texthash:/etc/aliases
+alias_database =
+
+# Logs go to the container's stdout (postlogd), not to syslog/rsyslog and a tailed file.
+maillog_file = /dev/stdout
+
+smtpd_tls_security_level = none
+smtp_tls_security_level = may
+smtp_tls_CApath = /etc/ssl/certs

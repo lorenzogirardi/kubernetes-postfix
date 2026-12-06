@@ -15,55 +15,36 @@ data:
     /^X-Mailer:/            IGNORE
     /^User-Agent:.*/ 	IGNORE
   main.cf: |
-    compatibility_level=2
-    queue_directory = /var/spool/postfix
-    daemon_directory = /usr/lib/postfix/sbin
-    command_directory = /usr/sbin
-    data_directory = /var/lib/postfix
-    mail_owner = postfix
+    compatibility_level = 3.10
     myhostname = YOUR_PTR_RECORD
     mydomain = YOUR_DOMAIN
     inet_interfaces = all
     inet_protocols = ipv4
     mydestination = $myhostname, localhost.$mydomain, localhost
     unknown_local_recipient_reject_code = 550
-    alias_maps = hash:/etc/aliases
-    alias_database = hash:/etc/aliases
-    debug_peer_level = 2
-    debugger_command =
-     	PATH=/bin:/usr/bin:/usr/local/bin:/usr/X11R6/bin
-     	ddd $daemon_directory/$process_name $process_id & sleep 5
-    sendmail_path = /usr/sbin/sendmail.postfix
-    newaliases_path = /usr/bin/newaliases.postfix
-    mailq_path = /usr/bin/mailq.postfix
-    setgid_group = postdrop
-    html_directory = no
-    manpage_directory = /usr/share/man
-    sample_directory = /usr/share/doc/postfix-2.6.6/samples
-    readme_directory = /usr/share/doc/postfix-2.6.6/README_FILES
+    # The image has no shell, so no `postmap`/`newaliases` at start: texthash: reads the plain text files directly.
+    alias_maps = texthash:/etc/aliases
+    alias_database =
     virtual_alias_domains = YOUR_DOMAIN
-    virtual_alias_maps = hash:/etc/postfix/virtual
+    virtual_alias_maps = texthash:/etc/postfix/virtual
+    transport_maps = texthash:/etc/postfix/transport
     smtpd_recipient_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination
-    transport_maps = hash:/etc/postfix/transport
+    # OpenDKIM runs as a second container of the same Pod and listens on the Pod's loopback
     smtpd_milters = inet:127.0.0.1:8891
     non_smtpd_milters = $smtpd_milters
     milter_default_action = accept
-    tls_random_source = dev:/dev/urandom
+    # Logs to the container's stdout (postlogd): no syslog daemon in the image
+    maillog_file = /dev/stdout
     smtp_tls_CApath = /etc/ssl/certs
     smtp_tls_security_level = may
-    smtpd_tls_security_level = may
-    smtpd_tls_cert_file = /etc/postfix/tls/ca.crt
-    smtpd_tls_key_file = /etc/postfix/tls/ca.key
-    smtpd_tls_loglevel = 1
+    smtpd_tls_security_level = none
     mime_header_checks = regexp:/etc/postfix/header_checks
     header_checks = regexp:/etc/postfix/header_checks
   opendkim.conf: |
-    PidFile	/var/run/opendkim/opendkim.pid
+    # Runs as non-root (65532): no UserID, no PidFile. Logs: stderr only, no syslog daemon in the image.
     Mode	sv
-    Syslog	yes
-    SyslogSuccess	yes
+    Syslog	no
     LogWhy	yes
-    UserID	opendkim:opendkim
     Socket	inet:8891@127.0.0.1
     Umask	002
     RequireSafeKeys false
